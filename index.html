@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Age Bucket Closing · Weekly Filler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  :root{
+    --bg:#F6F5F9; --card:#FFFFFF; --ink:#211A33; --muted:#6C6580;
+    --accent:#5A4B9C; --accent-deep:#463A7C; --accent-soft:#ECE8F8;
+    --line:#E3E0EC; --ok:#1F7A45; --warn:#A16A00; --err:#B3362B;
+    --amber-soft:#FFF4D6;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html{background:var(--bg);}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    color:var(--ink); line-height:1.5; padding:48px 20px 80px;
+    display:flex; justify-content:center;
+  }
+  .wrap{width:100%; max-width:680px;}
+  .eyebrow{
+    font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--accent); margin-bottom:10px;
+  }
+  h1{
+    font-family:"Space Grotesk",sans-serif; font-weight:700; font-size:clamp(26px,5vw,34px);
+    letter-spacing:-.01em; margin-bottom:8px;
+  }
+  .sub{color:var(--muted); font-size:14.5px; max-width:52ch; margin-bottom:36px;}
+  .sub strong{color:var(--ink); font-weight:600;}
+
+  .card{background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:16px;}
+  .step-label{
+    font-family:"IBM Plex Mono",monospace; font-size:11px; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--muted); margin-bottom:14px;
+  }
+  .drops{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
+  @media(max-width:560px){ .drops{grid-template-columns:1fr;} body{padding-top:32px;} }
+
+  .drop{
+    border:1.5px dashed var(--line); border-radius:10px; padding:18px 16px;
+    cursor:pointer; background:var(--bg); transition:border-color .15s, background .15s;
+    min-height:112px; display:flex; flex-direction:column; justify-content:center;
+  }
+  .drop:hover, .drop:focus-visible{border-color:var(--accent);}
+  .drop:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .drop.over{border-color:var(--accent); background:var(--accent-soft);}
+  .drop.ready{border-style:solid; border-color:var(--accent); background:var(--accent-soft);}
+  .drop .kind{font-weight:600; font-size:14px; margin-bottom:3px;}
+  .drop .hint{font-size:12.5px; color:var(--muted);}
+  .drop .fname{
+    font-family:"IBM Plex Mono",monospace; font-size:12px; color:var(--accent-deep);
+    margin-top:6px; word-break:break-all; display:none;
+  }
+  .drop.ready .fname{display:block;}
+  .drop.ready .hint{display:none;}
+  input[type=file]{display:none;}
+
+  .runrow{display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;}
+  .field{display:flex; flex-direction:column; gap:6px;}
+  .field label{font-size:12.5px; font-weight:600;}
+  input[type=date]{
+    font-family:"IBM Plex Mono",monospace; font-size:14px; padding:9px 12px;
+    border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--ink);
+  }
+  input[type=date]:focus-visible{outline:2px solid var(--accent); outline-offset:1px;}
+  .detected{font-size:12px; color:var(--muted); font-family:"IBM Plex Mono",monospace; min-height:16px;}
+  button.primary{
+    font-family:"Space Grotesk",sans-serif; font-weight:600; font-size:15px;
+    background:var(--accent); color:#fff; border:none; border-radius:8px;
+    padding:11px 22px; cursor:pointer; transition:background .15s;
+  }
+  button.primary:hover{background:var(--accent-deep);}
+  button.primary:focus-visible{outline:2px solid var(--accent-deep); outline-offset:2px;}
+  button.primary:disabled{background:var(--line); color:var(--muted); cursor:not-allowed;}
+
+  .ledger{display:none;}
+  .ledger.show{display:block;}
+  .ledger-rows{font-family:"IBM Plex Mono",monospace; font-size:12.5px;}
+  .lrow{display:flex; align-items:baseline; gap:8px; padding:4.5px 0;}
+  .lrow .name{white-space:nowrap;}
+  .lrow .leader{flex:1; border-bottom:1.5px dotted var(--line); transform:translateY(-3px);}
+  .lrow .status{white-space:nowrap;}
+  .lrow.ok .status{color:var(--ok);}
+  .lrow.skip .status{color:var(--warn);}
+  .lrow.err .status{color:var(--err);}
+  .summary{
+    margin-top:14px; padding-top:14px; border-top:1px solid var(--line);
+    display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+  }
+  .summary .msg{font-size:13.5px; color:var(--muted);}
+  a.download{
+    font-family:"Space Grotesk",sans-serif; font-weight:600; font-size:14.5px;
+    background:var(--ink); color:#fff; text-decoration:none; border-radius:8px; padding:10px 18px;
+  }
+  a.download:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .error-banner{
+    display:none; background:#FBEBE9; border:1px solid #EFC7C2; color:var(--err);
+    border-radius:10px; padding:12px 16px; font-size:13.5px; margin-bottom:16px;
+  }
+  .error-banner.show{display:block;}
+  footer{margin-top:28px; font-size:12px; color:var(--muted);}
+  footer code{font-family:"IBM Plex Mono",monospace; font-size:11.5px; background:var(--accent-soft); padding:1px 5px; border-radius:4px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">Be10x · Weekly Ops</div>
+  <h1>Age Bucket Closing</h1>
+  <p class="sub">Fills all <strong>13 tabs</strong> of the closing workbook from the weekly age-wise pivot export — age sheets, (MAIN) splits, and the OTO / NON OTO summaries. Runs entirely in your browser; files never leave this device.</p>
+
+  <div class="error-banner" id="errorBanner"></div>
+
+  <div class="card">
+    <div class="step-label">1 · Files</div>
+    <div class="drops">
+      <div class="drop" id="dropWb" tabindex="0" role="button" aria-label="Choose closing workbook">
+        <div class="kind">Closing workbook</div>
+        <div class="hint">AI_Age_Bucket_Closing.xlsx</div>
+        <div class="fname" id="fnameWb"></div>
+        <input type="file" id="fileWb" accept=".xlsx">
+      </div>
+      <div class="drop" id="dropCsv" tabindex="0" role="button" aria-label="Choose age-wise pivot CSV">
+        <div class="kind">Age-wise pivot</div>
+        <div class="hint">…Age_wise_Pivot.csv</div>
+        <div class="fname" id="fnameCsv"></div>
+        <input type="file" id="fileCsv" accept=".csv">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step-label">2 · Batch date &amp; run</div>
+    <div class="runrow">
+      <div class="field">
+        <label for="batchDate">Workshop batch date</label>
+        <input type="date" id="batchDate">
+        <div class="detected" id="detected"></div>
+      </div>
+      <button class="primary" id="runBtn">Fill workbook</button>
+    </div>
+  </div>
+
+  <div class="card ledger" id="ledger">
+    <div class="step-label">3 · Run log</div>
+    <div class="ledger-rows" id="ledgerRows"></div>
+    <div class="summary" id="summary" style="display:none;">
+      <div class="msg" id="summaryMsg"></div>
+      <a class="download" id="downloadBtn" href="#">Download updated workbook</a>
+    </div>
+  </div>
+
+  <footer>Duplicate-safe: tabs that already contain the batch date are skipped. To add Student / Business rows to the (MAIN) split sheets, edit <code>MAIN_SPLIT_BATCHES</code> in this file's source.</footer>
+</div>
+
+<script>
+/* ===== FILL LOGIC START (pure functions; also runnable in Node for testing) ===== */
+var AgeFill = (function () {
+
+  // ---- configuration (mirrors fill_age_closing.py) ----
+  var SECTION_ORDER = [
+    ["MAIN", "Main Groups"],
+    ["EXOTIC", "Exotic Media"],
+    ["BOOTCAMP", "Bootcamp"],
+    ["BOOTCAMP PAID", "Bootcamp Paid"],
+    ["STUDENTS", "Student"],
+    ["BUSINESS OWNER", "Business"]
+  ];
+  var SECTION_NAMES = SECTION_ORDER.map(function (p) { return p[0]; });
+
+  var AGE_SHEETS = {
+    "Under 21": ["Under 21"],
+    "21-25": ["21-25"],
+    "25-30": ["25-29", "25-30", "26-29"],
+    "30-50": ["30-40", "30-50", "40-50"],
+    "Above 50": ["Above 50"]
+  };
+  var MAIN_SPLIT_SHEETS = { "30-40 (MAIN)": ["30-40"], "40-50 (MAIN)": ["40-50"] };
+  var MAIN_SPLIT_BATCHES = ["Main Groups", "Bootcamp Paid"];   // add "Student", "Business" if needed
+  var SUMMARY_SHEETS = {
+    "Paid OTO": ["MAIN", "OTO"],
+    "NON OTO": ["MAIN", "NONOTO"],
+    "Exotic OTO": ["EXOTIC", "OTO"],
+    "Exotic NON OTO": ["EXOTIC", "NONOTO"],
+    "Bootcamp OTO": ["BOOTCAMP", "OTO"],
+    "Bootcamp NON OTO": ["BOOTCAMP", "NONOTO"]
+  };
+  var AGE_PCT_COLS = { 5: 1, 7: 1, 9: 1, 13: 1, 15: 1 };       // E G I M O
+  var SUM_PCT_COLS = { 4: 1, 6: 1, 8: 1, 9: 1 };               // D F H I
+  var MONTHS = ["january","february","march","april","may","june","july","august","september","october","november","december"];
+
+  // ---- CSV ----
+  function csvParse(text) {
+    var rows = [], row = [], cur = "", inQ = false;
+    text = text.replace(/^\uFEFF/, "");
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (inQ) {
+        if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+        else cur += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ",") { row.push(cur); cur = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(cur); rows.push(row); row = []; cur = "";
+      } else cur += ch;
+    }
+    if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  function num(x) {
+    x = (x || "").trim().replace(/,/g, "");
+    if (x === "" || x === "-" || x === "NA") return 0;
+    var v = parseFloat(x);
+    return isNaN(v) ? 0 : Math.round(v);
+  }
+  function normGroup(s) { return (s || "").toUpperCase().replace(/[^A-Z]/g, ""); }
+
+  function parsePivot(text) {
+    var rows = csvParse(text).map(function (r) { return r.map(function (c) { return c.trim(); }); });
+    var sections = {}, i = 0;
+    while (i < rows.length) {
+      var r = rows[i];
+      var name = (r[0] || "").toUpperCase();
+      var restEmpty = r.slice(1).every(function (c) { return !c; });
+      if (SECTION_NAMES.indexOf(name) >= 0 && restEmpty) {
+        var section = name, groupAt = {}, ages = {}, total = null, j = i + 1;
+        while (j < rows.length) {
+          var hr = rows[j];
+          for (var k = 0; k < hr.length; k++) {
+            var g = normGroup(hr[k]);
+            if (g === "NONOTO" || g === "OTO" || g === "GRANDTOTAL") groupAt[k] = g;
+          }
+          if (hr[0] === "AgeGroup") { j++; break; }
+          j++;
+        }
+        if (Object.keys(groupAt).length < 3)
+          throw new Error("Could not find OTO / NON OTO / Grand Total headers in section " + section);
+        while (j < rows.length) {
+          var dr = rows[j];
+          var blank = dr.every(function (c) { return !c; });
+          var nextSec = SECTION_NAMES.indexOf((dr[0] || "").toUpperCase()) >= 0 &&
+                        dr.slice(1).every(function (c) { return !c; });
+          if (blank || nextSec) break;
+          var metrics = {};
+          Object.keys(groupAt).forEach(function (idxStr) {
+            var idx = parseInt(idxStr, 10);
+            metrics[groupAt[idx]] = {
+              leads: num(dr[idx]), attended: num(dr[idx + 1]), closing: num(dr[idx + 2])
+            };
+          });
+          if (dr[0] === "Grand Total") total = metrics; else ages[dr[0]] = metrics;
+          j++;
+        }
+        if (!total) throw new Error("No Grand Total row found in section " + section);
+        sections[section] = { ages: ages, total: total };
+        i = j;
+      } else i++;
+    }
+    if (!sections["MAIN"]) throw new Error("MAIN section not found — is this the Age-wise Pivot export?");
+    return sections;
+  }
+
+  function bucketSum(sectionData, ageLabels) {
+    var out = { NONOTO: { leads: 0, attended: 0, closing: 0 },
+                OTO: { leads: 0, attended: 0, closing: 0 },
+                GRANDTOTAL: { leads: 0, attended: 0, closing: 0 } };
+    ageLabels.forEach(function (label) {
+      var m = sectionData.ages[label];
+      if (!m) return;
+      Object.keys(out).forEach(function (g) {
+        if (!m[g]) return;
+        out[g].leads += m[g].leads; out[g].attended += m[g].attended; out[g].closing += m[g].closing;
+      });
+    });
+    return out;
+  }
+
+  // ---- date ----
+  function parseDateFromName(nameText, today) {
+    today = today || new Date();
+    var m = nameText.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return { y: +m[1], mo: +m[2], d: +m[3] };
+    m = nameText.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/);
+    if (m) return { y: +m[3], mo: +m[2], d: +m[1] };
+    m = nameText.match(/(\d{1,2})\s*(?:st|nd|rd|th)?[\s_-]*([A-Za-z]+)/);
+    if (m) {
+      var mi = MONTHS.indexOf(m[2].toLowerCase());
+      if (mi >= 0) {
+        var day = +m[1], best = null, bestDiff = Infinity;
+        [-1, 0, 1].forEach(function (dy) {
+          var c = new Date(Date.UTC(today.getUTCFullYear() + dy, mi, day));
+          var diff = Math.abs(c - today);
+          if (diff < bestDiff) { bestDiff = diff; best = c; }
+        });
+        return { y: best.getUTCFullYear(), mo: best.getUTCMonth() + 1, d: best.getUTCDate() };
+      }
+    }
+    return null;
+  }
+
+  // ---- sheet helpers ----
+  function cellVal(ws, r, c) {
+    var row = ws.findRow(r); if (!row) return null;
+    var cell = row.findCell(c); if (!cell) return null;
+    var v = cell.value;
+    return (v === null || v === undefined || v === "") ? null : v;
+  }
+  function cellStyle(ws, r, c) {
+    var row = ws.findRow(r); if (!row) return {};
+    var cell = row.findCell(c);
+    return cell ? JSON.parse(JSON.stringify(cell.style || {})) : {};
+  }
+  function lastDataRow(ws, ncols) {
+    var last = 0;
+    for (var r = 1; r <= ws.rowCount; r++)
+      for (var c = 1; c <= ncols; c++)
+        if (cellVal(ws, r, c) !== null) { last = r; break; }
+    return last;
+  }
+  function styleTemplateRows(ws, ncols) {
+    var last = lastDataRow(ws, ncols);
+    if (last <= 1) return null;
+    var first = last;
+    for (var r = last; r > 1; r--) if (cellVal(ws, r, 1) !== null) { first = r; break; }
+    var rest = first < last ? first + 1 : first;
+    return { first: first, rest: rest };
+  }
+  function dateFilled(ws, tgt) {
+    for (var r = 1; r <= ws.rowCount; r++) {
+      var v = cellVal(ws, r, 1);
+      if (v instanceof Date) {
+        if ((v.getUTCFullYear() === tgt.y && v.getUTCMonth() + 1 === tgt.mo && v.getUTCDate() === tgt.d) ||
+            (v.getFullYear() === tgt.y && v.getMonth() + 1 === tgt.mo && v.getDate() === tgt.d)) return true;
+      }
+    }
+    return false;
+  }
+  function defaultStyle(col, isDateCell, dateFmt, dateFill, pctCols) {
+    var s = { font: { name: "Arial" } };
+    if (isDateCell) {
+      s.numFmt = dateFmt;
+      s.fill = { type: "pattern", pattern: "solid", fgColor: { argb: dateFill } };
+    } else s.numFmt = pctCols[col] ? "0.00%" : "General";
+    return s;
+  }
+  function setCell(ws, r, c, style, val) {
+    var cell = ws.getCell(r, c);
+    cell.style = style;
+    if (val === null || val === undefined) return;
+    if (typeof val === "string" && val.charAt(0) === "=") cell.value = { formula: val.slice(1) };
+    else cell.value = val;
+  }
+
+  // ---- writers ----
+  function writeAgeSheet(ws, sections, ageLabels, tgt, batches, log) {
+    if (dateFilled(ws, tgt)) { log(ws.name, "skip", "already has this date"); return; }
+    var tpl = styleTemplateRows(ws, 15);
+    var last = lastDataRow(ws, 15);
+    var row = last > 1 ? last + 2 : 2;
+    var dateObj = new Date(Date.UTC(tgt.y, tgt.mo - 1, tgt.d));
+    var first = true, wrote = 0;
+    SECTION_ORDER.forEach(function (pair) {
+      var sec = pair[0], batch = pair[1];
+      if (!sections[sec]) return;
+      if (batches && batches.indexOf(batch) < 0) return;
+      var b = bucketSum(sections[sec], ageLabels);
+      var gt = b.GRANDTOTAL, oto = b.OTO, non = b.NONOTO;
+      var C = sections[sec].total.GRANDTOTAL.leads, d = gt.leads;
+      var vals = {
+        1: first ? dateObj : null, 2: batch, 3: C, 4: d,
+        5: C ? "=D" + row + "/C" + row : 0,
+        6: oto.leads, 7: d ? "=F" + row + "/D" + row : 0,
+        8: non.leads, 9: d ? "=H" + row + "/D" + row : 0,
+        10: oto.closing, 11: non.closing,
+        12: "=J" + row + "+K" + row,
+        13: d ? "=L" + row + "/D" + row : 0,
+        14: gt.attended, 15: d ? "=N" + row + "/D" + row : 0
+      };
+      for (var c = 1; c <= 15; c++) {
+        var style = tpl ? cellStyle(ws, first ? tpl.first : tpl.rest, c)
+                        : defaultStyle(c, c === 1 && first, "d mmmm", "FFB4A7D6", AGE_PCT_COLS);
+        setCell(ws, row, c, style, vals[c]);
+      }
+      first = false; row++; wrote++;
+    });
+    log(ws.name, "ok", wrote + " batch rows");
+  }
+
+  function writeSummarySheet(ws, sections, sec, group, tgt, log) {
+    if (dateFilled(ws, tgt)) { log(ws.name, "skip", "already has this date"); return; }
+    if (!sections[sec]) { log(ws.name, "skip", sec + " missing from CSV"); return; }
+    var total = sections[sec].total, B = total.GRANDTOTAL.leads, g = total[group];
+    var last = lastDataRow(ws, 9);
+    var row = last > 1 ? last + 1 : 2;
+    var vals = {
+      1: new Date(Date.UTC(tgt.y, tgt.mo - 1, tgt.d)), 2: B, 3: g.leads,
+      4: B ? "=C" + row + "/B" + row : 0,
+      5: g.attended, 6: g.leads ? "=E" + row + "/C" + row : 0,
+      7: g.closing, 8: g.leads ? "=G" + row + "/C" + row : 0,
+      9: B ? "=G" + row + "/B" + row : 0
+    };
+    for (var c = 1; c <= 9; c++) {
+      var style = last > 1 ? cellStyle(ws, last, c)
+                           : defaultStyle(c, c === 1, 'd"-"mmmm"-"yyyy', "FFFFE599", SUM_PCT_COLS);
+      setCell(ws, row, c, style, vals[c]);
+    }
+    log(ws.name, "ok", "1 row");
+  }
+
+  function fixSplitHeader(ws) {
+    var h = cellVal(ws, 1, 8), i1 = cellVal(ws, 1, 9);
+    if (h !== null && h === i1) ws.getCell(1, 9).value = "Non OTO % to Total";
+  }
+
+  function fillWorkbook(wb, sections, tgt, log) {
+    Object.keys(AGE_SHEETS).forEach(function (name) {
+      var ws = wb.getWorksheet(name);
+      if (!ws) { log(name, "err", "sheet not found"); return; }
+      writeAgeSheet(ws, sections, AGE_SHEETS[name], tgt, null, log);
+    });
+    Object.keys(MAIN_SPLIT_SHEETS).forEach(function (name) {
+      var ws = wb.getWorksheet(name);
+      if (!ws) { log(name, "err", "sheet not found"); return; }
+      fixSplitHeader(ws);
+      writeAgeSheet(ws, sections, MAIN_SPLIT_SHEETS[name], tgt, MAIN_SPLIT_BATCHES, log);
+    });
+    Object.keys(SUMMARY_SHEETS).forEach(function (name) {
+      var ws = wb.getWorksheet(name);
+      if (!ws) { log(name, "err", "sheet not found"); return; }
+      writeSummarySheet(ws, sections, SUMMARY_SHEETS[name][0], SUMMARY_SHEETS[name][1], tgt, log);
+    });
+  }
+
+  return { parsePivot: parsePivot, parseDateFromName: parseDateFromName, fillWorkbook: fillWorkbook };
+})();
+/* ===== FILL LOGIC END ===== */
+
+/* ===== UI glue ===== */
+(function () {
+  var wbFile = null, csvFile = null, blobUrl = null;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function bindDrop(dropId, inputId, fnameId, onFile) {
+    var drop = $(dropId), input = $(inputId), fname = $(fnameId);
+    function take(file) {
+      if (!file) return;
+      onFile(file);
+      fname.textContent = file.name;
+      drop.classList.add("ready");
+    }
+    drop.addEventListener("click", function () { input.click(); });
+    drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+    input.addEventListener("change", function () { take(input.files[0]); });
+    drop.addEventListener("dragover", function (e) { e.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", function () { drop.classList.remove("over"); });
+    drop.addEventListener("drop", function (e) {
+      e.preventDefault(); drop.classList.remove("over");
+      take(e.dataTransfer.files[0]);
+    });
+  }
+
+  bindDrop("dropWb", "fileWb", "fnameWb", function (f) { wbFile = f; });
+  bindDrop("dropCsv", "fileCsv", "fnameCsv", function (f) {
+    csvFile = f;
+    var d = AgeFill.parseDateFromName(f.name);
+    if (d) {
+      $("batchDate").value = d.y + "-" + String(d.mo).padStart(2, "0") + "-" + String(d.d).padStart(2, "0");
+      $("detected").textContent = "detected from filename";
+    } else $("detected").textContent = "pick the batch date";
+  });
+
+  function showError(msg) {
+    var b = $("errorBanner");
+    b.textContent = msg; b.classList.add("show");
+  }
+
+  function logRow(name, status, detail) {
+    var cls = status === "ok" ? "ok" : status === "skip" ? "skip" : "err";
+    var text = status === "ok" ? "filled · " + detail : status === "skip" ? "skipped · " + detail : detail;
+    var div = document.createElement("div");
+    div.className = "lrow " + cls;
+    div.innerHTML = '<span class="name"></span><span class="leader"></span><span class="status"></span>';
+    div.querySelector(".name").textContent = name;
+    div.querySelector(".status").textContent = text;
+    $("ledgerRows").appendChild(div);
+    return status;
+  }
+
+  $("runBtn").addEventListener("click", function () {
+    $("errorBanner").classList.remove("show");
+    if (!wbFile || !csvFile) { showError("Add both files first — the closing workbook and the pivot CSV."); return; }
+    var dv = $("batchDate").value;
+    if (!dv) { showError("Pick the workshop batch date."); return; }
+    var parts = dv.split("-");
+    var tgt = { y: +parts[0], mo: +parts[1], d: +parts[2] };
+
+    var btn = $("runBtn");
+    btn.disabled = true; btn.textContent = "Filling…";
+    $("ledger").classList.add("show");
+    $("ledgerRows").innerHTML = "";
+    $("summary").style.display = "none";
+
+    Promise.all([wbFile.arrayBuffer(), csvFile.text()]).then(function (res) {
+      var wb = new ExcelJS.Workbook();
+      return wb.xlsx.load(res[0]).then(function () { return [wb, res[1]]; });
+    }).then(function (pair) {
+      var wb = pair[0];
+      var sections = AgeFill.parsePivot(pair[1]);
+      var counts = { ok: 0, skip: 0, err: 0 };
+      AgeFill.fillWorkbook(wb, sections, tgt, function (n, s, d) { counts[logRow(n, s, d)]++; });
+      return wb.xlsx.writeBuffer().then(function (buf) { return [buf, counts]; });
+    }).then(function (pair) {
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      blobUrl = URL.createObjectURL(new Blob([pair[0]],
+        { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      var dl = $("downloadBtn");
+      dl.href = blobUrl; dl.download = wbFile.name;
+      var c = pair[1];
+      $("summaryMsg").textContent = c.ok + " tabs filled" +
+        (c.skip ? ", " + c.skip + " skipped" : "") + (c.err ? ", " + c.err + " with errors" : "") +
+        ". Formulas recalculate when the file opens.";
+      $("summary").style.display = "flex";
+    }).catch(function (e) {
+      showError("Could not fill the workbook: " + e.message);
+    }).finally(function () {
+      btn.disabled = false; btn.textContent = "Fill workbook";
+    });
+  });
+})();
+</script>
+</body>
+</html>
